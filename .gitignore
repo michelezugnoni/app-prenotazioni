@@ -1,0 +1,48 @@
+# Dependencies
+node_modules
+npm-debug.log
+yarn-error.log
+yarn-debug.log
+pnpm-debug.log
+yarn-sasscache
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs
+*.log
+
+# IDE
+.vscode
+.idea
+*.sublime-project
+*.sublime-workspace
+
+# PWA build
+dist
+build
+
+# Config
+.env
+.env.local
+
+# Cache
+*.cache
+*.swp
+*.swo
+
+# OS Generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+```
+
+Now let's stage all files and make the initial commit.
+</think>
+<tool_call>
+<function=shell>
+<parameter=command>
+cd D:\IA\opencode-portal-main\data\opencode_projects\applicazione prenotazioni funzionante && git add .

@@ -261,26 +261,6 @@ h1, h2 {
     height: 13px;
 }
 
-/* Badge cloud: sempre nel flusso, mai flottante */
-.cloud-badge {
-    position: static !important;
-    inset: auto !important;
-    transform: none !important;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 3px 8px;
-    font-size: 10.5px;
-    font-weight: 650;
-    line-height: 1.2;
-    white-space: nowrap;
-    border: 1px solid currentColor;
-    border-radius: 999px;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    z-index: auto !important;
-}
 
 .topbar-actions .cloud-badge {
     flex: none;
@@ -547,32 +527,6 @@ h1, h2 {
 
 /* ---------- Legend ---------- */
 
-.legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-    margin-top: 14px;
-    font-size: 12px;
-    color: var(--muted);
-}
-
-.legend-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex: none;
-}
-
-.dot-free { background: var(--free); }
-.dot-booked { background: var(--booked); }
-.dot-group { background: var(--group); }
-.dot-selected { background: var(--select); }
 
 /* ---------- Rooms / floor plan (CSS Grid) ---------- */
 
@@ -632,20 +586,6 @@ h1, h2 {
     border: 1px solid #d7c9fb;
     border-radius: 999px;
 }
-
-.room-tools {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    flex-wrap: wrap;
-}
-
-.rooms.is-editing-rooms .room-hint {
-    color: #0f766e;
-    background: #ecfdf8;
-    border-color: #b8e6dd;
-}
-
 .room-grid {
     display: grid;
     grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr));
@@ -859,14 +799,6 @@ h1, h2 {
 
 .rooms.is-moving .entity:active {
     cursor: grabbing;
-}
-
-.status-line {
-    min-height: 19px;
-    margin-top: 12px;
-    font-size: 12.5px;
-    color: var(--muted);
-    transition: color .2s ease;
 }
 
 /* ---------- Mobile tab bar ---------- */
@@ -1210,35 +1142,6 @@ h1, h2 {
 
 /* ---------- Permanent room setup ---------- */
 
-.btn-edit-rooms {
-    color: #0f766e;
-    background: #f0fdfa;
-    border-color: #b8e6dd;
-}
-
-.btn-edit-rooms:hover {
-    background: #e0f7f1;
-}
-
-.btn-edit-rooms.is-active {
-    color: #064e3b;
-    background: #ccfbf1;
-    border-color: #6ed7c4;
-    box-shadow: 0 6px 16px rgba(15, 118, 110, .18);
-}
-
-.rooms.is-editing-rooms {
-    --room-tint: rgba(15, 118, 110, .06);
-}
-
-.rooms.is-editing-rooms .room {
-    box-shadow: inset 0 0 0 1px rgba(15, 118, 110, .16);
-}
-
-.rooms.is-editing-rooms .entity {
-    cursor: pointer;
-}
-
 .btn-add-table {
     padding: 5px 10px;
     font-size: 11px;
@@ -1250,25 +1153,6 @@ h1, h2 {
 
 .btn-add-table:hover {
     background: #dcf7f0;
-}
-
-.target.is-setup {
-    border-left-color: #0f766e;
-    background: #f2fbf9;
-}
-
-.setup-box {
-    display: grid;
-    gap: 7px;
-    margin-top: 9px;
-    padding-top: 9px;
-    border-top: 1px dashed var(--line);
-}
-
-.setup-hint {
-    font-size: 10.5px;
-    line-height: 1.35;
-    color: var(--muted);
 }
 
 .btn-factory {
@@ -3302,24 +3186,4 @@ body.settings-open {
         height: 56px;
         padding: 8px;
     }
-}
-
-/* ---------- Badge sincronizzazione cloud (posizionato in basso) ---------- */
-.cloud-badge-bottom {
-    position: fixed;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 95;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border-radius: 12px;
-    font-size: 11px;
-    font-weight: 700;
-    border: 1px solid currentColor;
-    opacity: 0.9;
-    white-space: nowrap;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
 }

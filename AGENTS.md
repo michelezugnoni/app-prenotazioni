@@ -7,7 +7,7 @@ Applicazione web statica (PWA) per la gestione prenotazioni di un ristorante. Pi
 **Non c'è build system.** Nessun `package.json`, nessun Node.js, nessun bundler.
 
 - Apri `index.html` direttamente nel browser, oppure servi la cartella con un server statico qualsiasi (es. `python -m http.server`, Live Server di VS Code, ecc.).
-- Il service worker (`sw.js`) mette in cache l'interfaccia per l'uso offline. Per forzare l'aggiornamento della cache dopo modifiche a `index.html`, `style.css` o `app.js`, incrementa la costante `VERSION` in `sw.js` (attualmente `'la-griglia-v9'`).
+- Il service worker (`sw.js`) mette in cache l'interfaccia per l'uso offline. Per forzare l'aggiornamento della cache dopo modifiche a `index.html`, `style.css` o `app.js`, incrementa la costante `VERSION` in `sw.js` (attualmente `'la-griglia-v11'`).
 
 ## Struttura e punti di ingresso
 | File | Ruolo |

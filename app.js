@@ -1089,12 +1089,6 @@
         return Math.max(1, minimum);
     }
 
-    function reservationCapacity(reservation) {
-        return reservationTargets(reservation).reduce(function (total, target) {
-            return total + entitySeats(target);
-        }, 0);
-    }
-
     function shortName(entity) {
         if (entity.kind === 'table') {
             return 'Tavolo ' + tableLabel(entity.id);
@@ -1135,11 +1129,6 @@
         return selection.some(function (s) {
             return s.kind === entity.kind && s.id === entity.id;
         });
-    }
-
-    function isFreeTable(id) {
-        const table = getTable(id);
-        return !!table && table.groupId === null && !activeReservation('table', id);
     }
 
     function roomStats(room) {
@@ -3660,7 +3649,7 @@
                 seats: seats,
                 number: Number(rawTable && rawTable.number),
                 groupId: null,
-                roomId: null
+                roomId: rawTable && rawTable.roomId ? String(rawTable.roomId) : null
             });
         }
 
@@ -3672,7 +3661,7 @@
             const rawGroup = data.groups[i];
             const id = Number(rawGroup && rawGroup.id);
             if (!Number.isInteger(id) || groupIds.has(id)) return false;
-            if (!rawGroup || !Array.isArray(rawGroup.memberIds) || rawGroup.memberIds.length < 2) {
+            if (!rawGroup || !Array.isArray(rawGroup.memberIds) || rawGroup.memberIds.length < 1) {
                 return false;
             }
             const members = rawGroup.memberIds.map(Number);
@@ -3718,7 +3707,7 @@
 
             members.forEach(function (tableId) { groupedTableIds.add(tableId); });
             groupIds.add(id);
-            groups.push({ id: id, memberIds: members, roomId: null, offsets: offsets });
+            groups.push({ id: id, memberIds: members, roomId: rawGroup && rawGroup.roomId ? String(rawGroup.roomId) : null, offsets: offsets });
         }
 
         const rooms = [];
@@ -3956,9 +3945,7 @@
     /* ---------- Persistence: permanent room setup ---------- */
 
     function saveConfig() {
-        // I gruppi sono temporanei: la configurazione contiene solo i tavoli base.
-        if (state.groups.length) return;
-
+        // La configurazione contiene solo i tavoli base.
         try {
             window.localStorage.setItem(CONFIG_KEY, JSON.stringify({
                 rooms: state.rooms.map(function (room) {
@@ -4649,11 +4636,11 @@
             els.confirmTablesBtn.addEventListener('click', onConfirmTables);
         }
 
-        els.combineBtn.addEventListener('click', onCombine);
-        els.separateBtn.addEventListener('click', onSeparate);
-        els.moveExitBtn.addEventListener('click', onMoveToggle);
-        els.resetBtn.addEventListener('click', onReset);
-        els.installBtn.addEventListener('click', onInstallClick);
+        if (els.combineBtn) els.combineBtn.addEventListener('click', onCombine);
+        if (els.separateBtn) els.separateBtn.addEventListener('click', onSeparate);
+        if (els.moveExitBtn) els.moveExitBtn.addEventListener('click', onMoveToggle);
+        if (els.resetBtn) els.resetBtn.addEventListener('click', onReset);
+        if (els.installBtn) els.installBtn.addEventListener('click', onInstallClick);
 
         els.rooms.addEventListener('click', function (event) {
             const card = event.target.closest('.entity');
@@ -4824,5 +4811,13 @@
         ensureTableNumbers();
         saveState();
         renderAll();
+        // Reset internal UI flags after cloud sync
+        moveMode = false;
+        movePicked = null;
+        assigningReservationId = null;
+        assignSelection = [];
+        editReservationId = null;
+        selection = [];
+        selectionFromForm = false;
     };
 })();

@@ -40,6 +40,8 @@
     let lastFocusBeforePrint = null;
     let lastFocusBeforeSettings = null;
     let lastFocusBeforeImport = null;
+    let importPickedName = '';
+    let importPickedPhone = '';
 
     const TAB_IDS = ['nuova', 'sala', 'prenotazioni'];
     const MOBILE_QUERY = window.matchMedia('(max-width: 900px)');
@@ -819,6 +821,12 @@
         els.importError.textContent = '';
         els.importText.value = '';
         if (els.importPhone) els.importPhone.value = '';
+        importPickedName = '';
+        importPickedPhone = '';
+        if (els.importContactHint) {
+            els.importContactHint.hidden = true;
+            els.importContactHint.textContent = '';
+        }
 
         if (navigator.clipboard && navigator.clipboard.readText) {
             navigator.clipboard.readText().then(function (text) {
@@ -858,6 +866,38 @@
         lastFocusBeforeImport = null;
     }
 
+    function pickImportContact() {
+        if (!navigator.contacts || typeof navigator.contacts.select !== 'function') {
+            showImportError('La rubrica non è disponibile su questo browser: inserisci il numero a mano.');
+            return;
+        }
+
+        navigator.contacts.select(['name', 'tel'], { multiple: false }).then(function (contacts) {
+            if (!contacts || !contacts.length) return;
+
+            const contact = contacts[0];
+            const name = (contact.name && contact.name[0]) || '';
+            const phone = (contact.tel && contact.tel[0]) || '';
+
+            importPickedName = name;
+            importPickedPhone = phone;
+            if (phone && els.importPhone) els.importPhone.value = phone;
+            els.importError.hidden = true;
+
+            if (els.importContactHint) {
+                els.importContactHint.textContent = (name || 'Contatto') +
+                    (phone ? ' · ' + phone : ' · nessun numero in rubrica');
+                els.importContactHint.hidden = false;
+            }
+        }).catch(function (error) {
+            if (error && error.name === 'AbortError') return;
+            showImportError(
+                'Non riesco ad aprire la rubrica: ' +
+                ((error && error.message) ? error.message : 'riprova.')
+            );
+        });
+    }
+
     function applyImportFromDialog() {
         const raw = els.importText.value.trim();
 
@@ -878,7 +918,9 @@
                 phoneSource = 'da prenotazioni passate';
             }
         } else if (manualPhone && !parsed.phone) {
-            phoneSource = 'inserito a mano';
+            phoneSource = importPickedPhone && manualPhone === importPickedPhone
+                ? 'dalla rubrica'
+                : 'inserito a mano';
         }
 
         if (phone) {
@@ -890,8 +932,9 @@
         }
 
         const found = [];
+        const finalName = parsed.name || importPickedName;
 
-        if (parsed.name) found.push(parsed.name);
+        if (finalName) found.push(finalName);
         if (parsed.guests) found.push(parsed.guests + (parsed.guests === 1 ? ' ospite' : ' ospiti'));
         if (parsed.date) found.push(formatDate(parsed.date));
         if (parsed.time) found.push(parsed.time);
@@ -903,7 +946,7 @@
             return;
         }
 
-        if (parsed.name) els.guestName.value = parsed.name;
+        if (finalName) els.guestName.value = finalName;
         if (phone) els.guestPhone.value = phone;
         if (parsed.guests) els.guestCount.value = String(parsed.guests);
         if (parsed.note) els.guestNote.value = parsed.note;
@@ -922,7 +965,7 @@
         const missing = [];
         if (!parsed.date) missing.push('data');
         if (!parsed.time) missing.push('orario');
-        if (!parsed.name) missing.push('nome');
+        if (!finalName) missing.push('nome');
         if (!parsed.guests) missing.push('ospiti');
 
         if (missing.length) {
@@ -1010,6 +1053,12 @@
                     showImportError('Non riesco a leggere gli appunti: tieni premuto nel campo telefono e scegli Incolla.');
                 });
             });
+        }
+
+        if (els.importContactBtn && navigator.contacts &&
+            typeof navigator.contacts.select === 'function') {
+            els.importContactBtn.hidden = false;
+            els.importContactBtn.addEventListener('click', pickImportContact);
         }
 
         els.importText.addEventListener('input', function () {
@@ -1130,6 +1179,8 @@
         els.importText = document.getElementById('importText');
         els.importPhone = document.getElementById('importPhone');
         els.importPhonePasteBtn = document.getElementById('importPhonePasteBtn');
+        els.importContactBtn = document.getElementById('importContactBtn');
+        els.importContactHint = document.getElementById('importContactHint');
         els.importError = document.getElementById('importError');
         els.importApplyBtn = document.getElementById('importApplyBtn');
         els.printHeader = document.getElementById('printHeader');

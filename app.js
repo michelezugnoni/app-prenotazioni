@@ -758,6 +758,57 @@
         nudge(els.importText);
     }
 
+    function importLooksLikePhone(value) {
+        const text = String(value || '').trim();
+        if (!text || /[a-z]/i.test(text)) return false;
+        const digits = text.replace(/\D/g, '');
+        return digits.length >= 6 && digits.length <= 15;
+    }
+
+    function importNameKey(name) {
+        return importNormalize(name)
+            .replace(/[^a-z0-9 ]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function findKnownPhone(name) {
+        const key = importNameKey(name);
+        if (!key || key.length < 2) return '';
+
+        const reservations = state.reservations.slice().sort(function (a, b) {
+            return b.id - a.id;
+        });
+
+        for (let i = 0; i < reservations.length; i += 1) {
+            const reservation = reservations[i];
+            const phone = String(reservation.phone || '').trim();
+            if (!phone) continue;
+            if (importNameKey(reservation.name) === key) return phone;
+        }
+
+        const keyTokens = key.split(' ').filter(function (token) { return token.length >= 3; });
+        if (!keyTokens.length) return '';
+
+        const matches = [];
+        for (let i = 0; i < reservations.length; i += 1) {
+            const reservation = reservations[i];
+            const phone = String(reservation.phone || '').trim();
+            if (!phone) continue;
+
+            const otherTokens = importNameKey(reservation.name).split(' ');
+            const overlap = keyTokens.some(function (token) {
+                return otherTokens.indexOf(token) !== -1;
+            });
+
+            if (overlap && matches.indexOf(phone) === -1) {
+                matches.push(phone);
+            }
+        }
+
+        return matches.length === 1 ? matches[0] : '';
+    }
+
     function openImportDialog() {
         if (!els.importDialog) return;
 
@@ -767,13 +818,24 @@
         els.importError.hidden = true;
         els.importError.textContent = '';
         els.importText.value = '';
+        if (els.importPhone) els.importPhone.value = '';
 
         if (navigator.clipboard && navigator.clipboard.readText) {
             navigator.clipboard.readText().then(function (text) {
                 if (!els.importDialog || els.importDialog.hidden) return;
-                if (els.importText.value) return;
-                if (text && text.trim()) {
-                    els.importText.value = text.trim();
+
+                const value = String(text || '').trim();
+                if (!value) return;
+
+                if (importLooksLikePhone(value)) {
+                    if (els.importPhone && !els.importPhone.value) {
+                        els.importPhone.value = value;
+                    }
+                    return;
+                }
+
+                if (!els.importText.value) {
+                    els.importText.value = value;
                     els.importText.select();
                 }
             }).catch(function () {
@@ -805,13 +867,35 @@
         }
 
         const parsed = parseReservationMessage(raw);
+        const manualPhone = els.importPhone ? els.importPhone.value.trim() : '';
+        let phone = parsed.phone || manualPhone;
+        let phoneSource = '';
+
+        if (!phone && parsed.name) {
+            const known = findKnownPhone(parsed.name);
+            if (known) {
+                phone = known;
+                phoneSource = 'da prenotazioni passate';
+            }
+        } else if (manualPhone && !parsed.phone) {
+            phoneSource = 'inserito a mano';
+        }
+
+        if (phone) {
+            const digits = phone.replace(/\D/g, '');
+            if (digits.length < 6 || digits.length > 15) {
+                showImportError('Il telefono sembra incompleto: correggilo oppure svuota il campo.');
+                return;
+            }
+        }
+
         const found = [];
 
         if (parsed.name) found.push(parsed.name);
         if (parsed.guests) found.push(parsed.guests + (parsed.guests === 1 ? ' ospite' : ' ospiti'));
         if (parsed.date) found.push(formatDate(parsed.date));
         if (parsed.time) found.push(parsed.time);
-        if (parsed.phone) found.push('tel ' + parsed.phone);
+        if (phone) found.push('tel ' + phone + (phoneSource ? ' (' + phoneSource + ')' : ''));
         if (parsed.note) found.push('nota');
 
         if (!found.length) {
@@ -820,7 +904,7 @@
         }
 
         if (parsed.name) els.guestName.value = parsed.name;
-        if (parsed.phone) els.guestPhone.value = parsed.phone;
+        if (phone) els.guestPhone.value = phone;
         if (parsed.guests) els.guestCount.value = String(parsed.guests);
         if (parsed.note) els.guestNote.value = parsed.note;
 
@@ -904,6 +988,28 @@
 
         if (els.importApplyBtn) {
             els.importApplyBtn.addEventListener('click', applyImportFromDialog);
+        }
+
+        if (els.importPhonePasteBtn) {
+            els.importPhonePasteBtn.addEventListener('click', function () {
+                if (!navigator.clipboard || !navigator.clipboard.readText) {
+                    showImportError('Questo browser non permette di leggere gli appunti: tieni premuto nel campo telefono e scegli Incolla.');
+                    return;
+                }
+
+                navigator.clipboard.readText().then(function (text) {
+                    const value = String(text || '').trim();
+                    if (!value) {
+                        showImportError('Gli appunti sono vuoti: copia prima il numero da WhatsApp.');
+                        return;
+                    }
+                    els.importPhone.value = value;
+                    els.importError.hidden = true;
+                    els.importPhone.focus();
+                }).catch(function () {
+                    showImportError('Non riesco a leggere gli appunti: tieni premuto nel campo telefono e scegli Incolla.');
+                });
+            });
         }
 
         els.importText.addEventListener('input', function () {
@@ -1022,6 +1128,8 @@
         els.importBtn = document.getElementById('importBtn');
         els.importDialog = document.getElementById('importDialog');
         els.importText = document.getElementById('importText');
+        els.importPhone = document.getElementById('importPhone');
+        els.importPhonePasteBtn = document.getElementById('importPhonePasteBtn');
         els.importError = document.getElementById('importError');
         els.importApplyBtn = document.getElementById('importApplyBtn');
         els.printHeader = document.getElementById('printHeader');
@@ -5393,7 +5501,8 @@
         state: state,
         ensureTableNumbers: ensureTableNumbers,
         saveState: saveState,
-        parseReservationMessage: parseReservationMessage
+        parseReservationMessage: parseReservationMessage,
+        findKnownPhone: findKnownPhone
     };
 
     window.applyStateFromCloud = function (payload) {

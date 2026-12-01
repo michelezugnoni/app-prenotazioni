@@ -371,6 +371,21 @@
         domenica: 0, lunedi: 1, martedi: 2, mercoledi: 3, giovedi: 4, venerdi: 5, sabato: 6
     };
 
+    const IMPORT_NUMBERS = {
+        zero: 0, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7,
+        otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12, tredici: 13, quattordici: 14,
+        quindici: 15, sedici: 16, diciassette: 17, diciotto: 18, diciannove: 19, venti: 20,
+        ventuno: 21, ventidue: 22, ventitre: 23, ventiquattro: 24, venticinque: 25,
+        ventisei: 26, ventisette: 27, ventotto: 28, ventinove: 29, trenta: 30, trentuno: 31,
+        trentadue: 32, quaranta: 40, cinquanta: 50, sessanta: 60
+    };
+
+    const IMPORT_NUMBER_WORDS = Object.keys(IMPORT_NUMBERS)
+        .sort(function (a, b) { return b.length - a.length; })
+        .join('|');
+
+    const IMPORT_NUMBER_TOKEN = '(?:\\d{1,3}|' + IMPORT_NUMBER_WORDS + ')';
+
     const IMPORT_NAME_STOPWORDS = {};
 
     ('per con alle ore oggi domani dopodomani stasera stamattina stamani pomeriggio sera pranzo cena ' +
@@ -388,6 +403,15 @@
         .split(/\s+/)
         .forEach(function (word) { IMPORT_NAME_STOPWORDS[word] = true; });
 
+    Object.keys(IMPORT_NUMBERS).forEach(function (word) {
+        IMPORT_NAME_STOPWORDS[word] = true;
+    });
+
+    ('mezza mezzo quarto circa verso intorno giorno giorni settimana settimane mese mesi anno anni ' +
+        'minuto minuti orario orari')
+        .split(/\s+/)
+        .forEach(function (word) { IMPORT_NAME_STOPWORDS[word] = true; });
+
     function importNormalize(value) {
         return String(value || '')
             .toLowerCase()
@@ -398,6 +422,17 @@
 
     function importWordKey(word) {
         return importNormalize(word).replace(/[^a-z0-9']/g, '');
+    }
+
+    function importNumberToken(token) {
+        if (!token) return null;
+
+        const normalized = String(token).trim();
+        if (/^\d{1,3}$/.test(normalized)) return Number(normalized);
+
+        return Object.prototype.hasOwnProperty.call(IMPORT_NUMBERS, normalized)
+            ? IMPORT_NUMBERS[normalized]
+            : null;
     }
 
     function importShiftDays(days) {
@@ -416,21 +451,58 @@
         return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
     }
 
+    function importMinuteValue(token, conjunction) {
+        if (!token) return 0;
+
+        const normalized = String(token).replace(/\s+/g, ' ').trim();
+        let value;
+
+        if (/^mezz[ao]$/.test(normalized)) {
+            value = 30;
+        } else if (/^(?:un\s+)?quarto$/.test(normalized)) {
+            value = 15;
+        } else {
+            const parsed = importNumberToken(normalized);
+            if (parsed === null) return 0;
+            value = parsed;
+        }
+
+        if (conjunction === 'meno') value = 60 - value;
+        return value;
+    }
+
     function parseImportTime(text) {
         let hour = null;
         let minute = 0;
 
-        const direct = /(?:^|[^\d])([01]?\d|2[0-3])[:.]([0-5]\d)(?!\d)/.exec(text);
+        const direct = /(?:^|[^\d])([01]?\d|2[0-3])[:.,]([0-5]\d)(?!\d)/.exec(text);
         if (direct) {
             hour = Number(direct[1]);
             minute = Number(direct[2]);
         }
 
         if (hour === null) {
-            const labelled = /\b(?:alle|ore|h|verso le|per le|intorno alle)\s+(\d{1,2})(?:[:.](\d{2}))?\b/.exec(text);
+            const compact = /(?:^|[^\d])(\d{1,2})h\s*(\d{2})?\b/.exec(text);
+            if (compact) {
+                hour = Number(compact[1]);
+                minute = compact[2] ? Number(compact[2]) : 0;
+            }
+        }
+
+        if (hour === null) {
+            const labelled = new RegExp(
+                '(?:\\balle\\b|\\ball[\'’]\\s*|\\bore\\b|\\bh\\b\\.?|\\bverso le\\b|\\bper le\\b|' +
+                '\\bintorno alle\\b)\\s*(' + IMPORT_NUMBER_TOKEN + ')' +
+                '(?:\\s*(e|meno)\\s*(mezz[ao]|un\\s+quarto|quarto|' + IMPORT_NUMBER_TOKEN + '))?',
+                'i'
+            ).exec(text);
+
             if (labelled) {
-                hour = Number(labelled[1]);
-                minute = labelled[2] ? Number(labelled[2]) : 0;
+                const parsedHour = importNumberToken(labelled[1]);
+                if (parsedHour !== null) {
+                    hour = parsedHour;
+                    minute = importMinuteValue(labelled[3], labelled[2]);
+                }
             }
         }
 
@@ -458,20 +530,24 @@
     function parseImportGuests(text) {
         const monthPattern = 'gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|' +
             'settembre|ottobre|novembre|dicembre';
+        const unit = 'persone?|persona|adulti|bambini|ospiti?|pax|commensali';
 
         const patterns = [
-            /\b(?:per|in|x)\s*(\d{1,3})\s*(?:persone?|persona|adulti|bambini|ospiti?|pax|commensali)\b/,
-            /\b(?:tavolo|tavolini?)\s+(?:da|per)\s+(\d{1,3})\b/,
-            /\b(\d{1,3})\s*(?:persone?|persona|adulti|bambini|ospiti?|pax|commensali)\b/,
-            /\b(?:siamo|saremmo)\s+(?:in\s+)?(\d{1,3})\b/,
-            new RegExp('\\b(?:per|x)\\s*(\\d{1,3})\\b(?!\\s*(?:' + monthPattern + '|ore\\b|h\\b))')
+            new RegExp('\\b(?:per|in|x)\\s*(' + IMPORT_NUMBER_TOKEN + ')\\s*(?:' + unit + ')\\b'),
+            new RegExp('\\b(?:tavolo|tavolini?)\\s+(?:da|per)\\s+(' + IMPORT_NUMBER_TOKEN + ')\\b'),
+            new RegExp('\\b(' + IMPORT_NUMBER_TOKEN + ')\\s*(?:' + unit + ')\\b'),
+            new RegExp('\\b(?:siamo|saremmo|in)\\s+(?:in\\s+)?(' + IMPORT_NUMBER_TOKEN + ')\\b' +
+                '(?!\\s*(?:giorni|settimane|mesi|anni|ore|minuti|h\\b))'),
+            new RegExp('\\b(?:per|x)\\s*(' + IMPORT_NUMBER_TOKEN + ')\\b' +
+                '(?!\\s*(?:' + monthPattern + '|ore\\b|h\\b|cena|pranzo|sera|colazione|festa|' +
+                'giorni|settimane|mesi|anni|minuti|notti))')
         ];
 
         for (let i = 0; i < patterns.length; i += 1) {
             const match = patterns[i].exec(text);
             if (!match) continue;
-            const value = Number(match[1]);
-            if (value >= 1 && value <= 60) return value;
+            const value = importNumberToken(match[1]);
+            if (value !== null && value >= 1 && value <= 60) return value;
         }
 
         return 0;
@@ -498,14 +574,14 @@
         }
 
         const monthNames = new RegExp(
-            '\\b(\\d{1,2})\\s+(' + Object.keys(IMPORT_MONTHS).join('|') + ')\\b(?:\\s+(\\d{4}))?'
+            '\\b(' + IMPORT_NUMBER_TOKEN + ')\\s+(' + Object.keys(IMPORT_MONTHS).join('|') + ')\\b(?:\\s+(\\d{4}))?'
         );
         const named = monthNames.exec(text);
         if (named) {
-            const day = Number(named[1]);
+            const day = importNumberToken(named[1]);
             const month = IMPORT_MONTHS[named[2]];
             let year = named[3] ? Number(named[3]) : new Date().getFullYear();
-            let iso = importBuildIso(year, month, day);
+            let iso = day === null ? '' : importBuildIso(year, month, day);
             if (iso) {
                 if (!named[3] && iso < todayIso()) {
                     iso = importBuildIso(year + 1, month, day) || iso;
@@ -532,10 +608,12 @@
             return importShiftDays(diff);
         }
 
-        const bare = /\bil\s+(\d{1,2})\b(?!\s*(?:persone?|ospiti?|adulti|bambini|pax|ore\b|h\b))/.exec(text);
+        const bare = new RegExp(
+            '\\bil\\s+(' + IMPORT_NUMBER_TOKEN + ')\\b(?!\\s*(?:persone?|ospiti?|adulti|bambini|pax|ore\\b|h\\b))'
+        ).exec(text);
         if (bare) {
-            const day = Number(bare[1]);
-            if (day >= 1 && day <= 31) {
+            const day = importNumberToken(bare[1]);
+            if (day !== null && day >= 1 && day <= 31) {
                 const now = new Date();
                 now.setHours(12, 0, 0, 0);
                 let year = now.getFullYear();

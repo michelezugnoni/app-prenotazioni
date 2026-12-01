@@ -261,6 +261,21 @@ h1, h2 {
     height: 13px;
 }
 
+.btn-import {
+    margin-bottom: 12px;
+    color: var(--accent-strong);
+    background: var(--accent-soft);
+    border-color: #f0c9b8;
+}
+
+.btn-import:hover {
+    background: #f9dfd3;
+}
+
+.btn-import svg {
+    flex: none;
+}
+
 
 .topbar-actions .cloud-badge {
     flex: none;
@@ -2327,6 +2342,56 @@ body.print-dialog-open {
         opacity: 1;
         transform: none;
     }
+}
+
+/* ---------- Incolla messaggio ---------- */
+
+.import-sheet {
+    width: min(480px, 100%);
+}
+
+.import-label {
+    display: block;
+    margin-top: 14px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.import-text {
+    width: 100%;
+    min-height: 118px;
+    margin-top: 6px;
+    padding: 11px 12px;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    resize: vertical;
+}
+
+.import-text:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.import-examples {
+    margin-top: 8px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--muted);
+}
+
+.import-error {
+    margin-top: 8px;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--accent-strong);
 }
 
 /* ---------- Impostazioni: sale e tavoli ---------- */

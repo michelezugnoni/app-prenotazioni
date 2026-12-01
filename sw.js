@@ -4,7 +4,7 @@
    cache solo l'interfaccia, così l'app si apre anche offline.
    ============================================================ */
 
-const VERSION = 'la-griglia-v11';
+const VERSION = 'la-griglia-v12';
 
 const SHELL = [
     './',

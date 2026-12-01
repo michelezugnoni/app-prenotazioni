@@ -167,6 +167,16 @@
                 <h2 id="formTitle">Nuova prenotazione</h2>
                 <p class="panel-sub slot-label" id="slotLabel">—</p>
 
+                <button type="button" class="btn btn-block btn-import" id="importBtn">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                        stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="8" y="3" width="8" height="4" rx="1.2"></rect>
+                        <path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+                        <path d="M9 12h6M9 16h4"></path>
+                    </svg>
+                    <span>Incolla messaggio (WhatsApp / vocale)</span>
+                </button>
+
                 <form id="reservationForm" novalidate>
                     <!-- Data e orario si scelgono dalla barra in alto: campi tenuti solo per la logica -->
                     <div class="form-slot-extra" hidden>
@@ -302,6 +312,28 @@
             </div>
             <div class="print-dialog-actions">
                 <button type="button" class="btn btn-ghost btn-block" data-print-close>Annulla</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="print-dialog" id="importDialog" hidden>
+        <div class="print-backdrop" data-import-close></div>
+        <div class="print-sheet import-sheet" role="dialog" aria-modal="true" aria-labelledby="importTitle"
+            aria-describedby="importSub">
+            <h2 id="importTitle">Incolla messaggio</h2>
+            <p class="print-sheet-sub" id="importSub">Incolla il testo di WhatsApp o del vocale: compilo io i campi,
+                poi controlli e confermi.</p>
+
+            <label class="import-label" for="importText">Testo del messaggio</label>
+            <textarea id="importText" class="import-text" rows="6"
+                placeholder="Es. Mario Rossi per 4 persone domani alle 20:00 tel 333 1234567"></textarea>
+            <p class="import-error" id="importError" role="alert" hidden></p>
+            <p class="import-examples">Esempi: “Domani alle 13 tavolo per 6, sig.ra Bianchi, allergia al glutine” ·
+                “Siamo in 2 stasera, Luca, 347 1122334”.</p>
+
+            <div class="print-dialog-actions">
+                <button type="button" class="btn btn-primary btn-block" id="importApplyBtn">Compila prenotazione</button>
+                <button type="button" class="btn btn-ghost btn-block" data-import-close>Annulla</button>
             </div>
         </div>
     </div>

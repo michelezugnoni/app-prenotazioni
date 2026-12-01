@@ -39,6 +39,7 @@
     let touchStart = null;
     let lastFocusBeforePrint = null;
     let lastFocusBeforeSettings = null;
+    let lastFocusBeforeImport = null;
 
     const TAB_IDS = ['nuova', 'sala', 'prenotazioni'];
     const MOBILE_QUERY = window.matchMedia('(max-width: 900px)');
@@ -359,6 +360,513 @@
         });
     }
 
+    /* ---------- Incolla messaggio (WhatsApp / vocale) ---------- */
+
+    const IMPORT_MONTHS = {
+        gennaio: 1, febbraio: 2, marzo: 3, aprile: 4, maggio: 5, giugno: 6,
+        luglio: 7, agosto: 8, settembre: 9, ottobre: 10, novembre: 11, dicembre: 12
+    };
+
+    const IMPORT_WEEKDAYS = {
+        domenica: 0, lunedi: 1, martedi: 2, mercoledi: 3, giovedi: 4, venerdi: 5, sabato: 6
+    };
+
+    const IMPORT_NAME_STOPWORDS = {};
+
+    ('per con alle ore oggi domani dopodomani stasera stamattina stamani pomeriggio sera pranzo cena ' +
+        'mezzogiorno mezzanotte tavolo tavoli gruppo gruppi posto posti persone persona adulti adulto ' +
+        'bambini bambino ospite ospiti pax commensali cliente clienti prenotazione prenotazioni prenotare ' +
+        'prenota prenoto vorrei voglio gradiremmo gradirei saremmo siamo ci eccoci presenti noi in da di a ' +
+        'al alla allo ai agli alle del della dello dei degli delle il lo la i gli le un uno una e ed anche ' +
+        'pure tel telefono cellulare cell numero whatsapp messaggio vocale trascrizione grazie ciao salve ' +
+        'buonasera buongiorno buon giorno notte ok va bene perfetto conferma confermo aggiungi nuova nuovo ' +
+        'richiesta nota note allergia allergico allergica glutine lattosio seggiolone seggiolino compleanno ' +
+        'anniversario terrazza fuori dentro interno finestra silenzioso cane cani carrozzina passeggino ' +
+        'torta festa festeggiare sig sig.ra signor signora signore dott lunedi martedi mercoledi giovedi ' +
+        'venerdi sabato domenica gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ' +
+        'ottobre novembre dicembre')
+        .split(/\s+/)
+        .forEach(function (word) { IMPORT_NAME_STOPWORDS[word] = true; });
+
+    function importNormalize(value) {
+        return String(value || '')
+            .toLowerCase()
+            .replace(/[’`]/g, "'")
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function importWordKey(word) {
+        return importNormalize(word).replace(/[^a-z0-9']/g, '');
+    }
+
+    function importShiftDays(days) {
+        const date = new Date();
+        date.setHours(12, 0, 0, 0);
+        date.setDate(date.getDate() + days);
+        return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+    }
+
+    function importBuildIso(year, month, day) {
+        if (!year || month < 1 || month > 12 || day < 1 || day > 31) return '';
+        const date = new Date(year, month - 1, day, 12, 0, 0, 0);
+        if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+            return '';
+        }
+        return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+    }
+
+    function parseImportTime(text) {
+        let hour = null;
+        let minute = 0;
+
+        const direct = /(?:^|[^\d])([01]?\d|2[0-3])[:.]([0-5]\d)(?!\d)/.exec(text);
+        if (direct) {
+            hour = Number(direct[1]);
+            minute = Number(direct[2]);
+        }
+
+        if (hour === null) {
+            const labelled = /\b(?:alle|ore|h|verso le|per le|intorno alle)\s+(\d{1,2})(?:[:.](\d{2}))?\b/.exec(text);
+            if (labelled) {
+                hour = Number(labelled[1]);
+                minute = labelled[2] ? Number(labelled[2]) : 0;
+            }
+        }
+
+        if (hour === null) {
+            if (/\bmezzogiorno\b/.test(text)) {
+                hour = 12;
+                minute = 30;
+            } else if (/\bmezzanotte\b/.test(text)) {
+                hour = 0;
+                minute = 0;
+            }
+        }
+
+        if (hour === null || hour > 23 || minute > 59) return '';
+
+        if (hour >= 1 && hour <= 9 && !/mattina/.test(text)) {
+            hour += 12;
+        } else if ((hour === 10 || hour === 11) && /(sera|cena|serale)/.test(text)) {
+            hour += 12;
+        }
+
+        return pad(hour) + ':' + pad(minute);
+    }
+
+    function parseImportGuests(text) {
+        const monthPattern = 'gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|' +
+            'settembre|ottobre|novembre|dicembre';
+
+        const patterns = [
+            /\b(?:per|in|x)\s*(\d{1,3})\s*(?:persone?|persona|adulti|bambini|ospiti?|pax|commensali)\b/,
+            /\b(?:tavolo|tavolini?)\s+(?:da|per)\s+(\d{1,3})\b/,
+            /\b(\d{1,3})\s*(?:persone?|persona|adulti|bambini|ospiti?|pax|commensali)\b/,
+            /\b(?:siamo|saremmo)\s+(?:in\s+)?(\d{1,3})\b/,
+            new RegExp('\\b(?:per|x)\\s*(\\d{1,3})\\b(?!\\s*(?:' + monthPattern + '|ore\\b|h\\b))')
+        ];
+
+        for (let i = 0; i < patterns.length; i += 1) {
+            const match = patterns[i].exec(text);
+            if (!match) continue;
+            const value = Number(match[1]);
+            if (value >= 1 && value <= 60) return value;
+        }
+
+        return 0;
+    }
+
+    function parseImportDate(text) {
+        const numeric = /\b(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?\b/g;
+        let match;
+
+        while ((match = numeric.exec(text))) {
+            const day = Number(match[1]);
+            const month = Number(match[2]);
+            let year = match[3] ? Number(match[3]) : new Date().getFullYear();
+            if (match[3] && String(match[3]).length === 2) year += 2000;
+            if (month < 1 || month > 12) continue;
+
+            let iso = importBuildIso(year, month, day);
+            if (!iso) continue;
+
+            if (!match[3] && iso < todayIso()) {
+                iso = importBuildIso(year + 1, month, day) || iso;
+            }
+            return iso;
+        }
+
+        const monthNames = new RegExp(
+            '\\b(\\d{1,2})\\s+(' + Object.keys(IMPORT_MONTHS).join('|') + ')\\b(?:\\s+(\\d{4}))?'
+        );
+        const named = monthNames.exec(text);
+        if (named) {
+            const day = Number(named[1]);
+            const month = IMPORT_MONTHS[named[2]];
+            let year = named[3] ? Number(named[3]) : new Date().getFullYear();
+            let iso = importBuildIso(year, month, day);
+            if (iso) {
+                if (!named[3] && iso < todayIso()) {
+                    iso = importBuildIso(year + 1, month, day) || iso;
+                }
+                return iso;
+            }
+        }
+
+        if (/\boggi\b/.test(text) || /\bstasera\b/.test(text) ||
+            /\bstamattina\b/.test(text) || /\bstamani\b/.test(text)) {
+            return todayIso();
+        }
+
+        if (/\bdopodomani\b/.test(text)) return importShiftDays(2);
+        if (/\bdomani\b/.test(text)) return importShiftDays(1);
+        if (/\bsettimana prossima\b/.test(text)) return importShiftDays(7);
+
+        const weekdays = /\b(lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)\b/.exec(text);
+        if (weekdays) {
+            const now = new Date();
+            now.setHours(12, 0, 0, 0);
+            let diff = (IMPORT_WEEKDAYS[weekdays[1]] - now.getDay() + 7) % 7;
+            if (diff === 0 && /prossim/.test(text)) diff = 7;
+            return importShiftDays(diff);
+        }
+
+        const bare = /\bil\s+(\d{1,2})\b(?!\s*(?:persone?|ospiti?|adulti|bambini|pax|ore\b|h\b))/.exec(text);
+        if (bare) {
+            const day = Number(bare[1]);
+            if (day >= 1 && day <= 31) {
+                const now = new Date();
+                now.setHours(12, 0, 0, 0);
+                let year = now.getFullYear();
+                let month = now.getMonth() + 1;
+                if (day < now.getDate()) {
+                    month += 1;
+                    if (month > 12) {
+                        month = 1;
+                        year += 1;
+                    }
+                }
+                const iso = importBuildIso(year, month, day);
+                if (iso) return iso;
+            }
+        }
+
+        return '';
+    }
+
+    function parseImportPhone(text) {
+        const labelled = /(?:tel|telefono|cell(?:ulare)?|numero|whatsapp|chiama(?:re)?)\s*[:.]?\s*(\+?\d[\d\s./-]{5,})/i.exec(text);
+        if (labelled) {
+            const digits = labelled[1].replace(/\D/g, '');
+            if (digits.length >= 6 && digits.length <= 15) return digits;
+        }
+
+        const mobile = /(?:\+?39[\s.-]?)?\b(3\d{2})[\s.-]?(\d{3})[\s.-]?(\d{4})\b/.exec(text);
+        if (mobile) return mobile[1] + mobile[2] + mobile[3];
+
+        const landline = /\b(0\d{1,4})[\s./-]?(\d{5,8})\b/.exec(text);
+        if (landline) return landline[1] + landline[2];
+
+        const generic = /\b(\d{9,13})\b/.exec(text);
+        if (generic) return generic[1];
+
+        return '';
+    }
+
+    function importCleanNameCandidate(candidate) {
+        const words = candidate.split(/\s+/)
+            .map(function (word) { return word.replace(/^[.'’]+|[.'’]+$/g, ''); })
+            .filter(Boolean);
+
+        const kept = [];
+        for (let i = 0; i < words.length; i += 1) {
+            const word = words[i];
+            if (/\d/.test(word)) continue;
+            if (IMPORT_NAME_STOPWORDS[importWordKey(word)]) continue;
+            kept.push(word);
+            if (kept.length >= 3) break;
+        }
+
+        if (!kept.length) return '';
+
+        return kept.map(function (word) {
+            const lower = word.toLowerCase();
+            return lower.charAt(0).toUpperCase() + lower.slice(1);
+        }).join(' ');
+    }
+
+    function parseImportName(raw) {
+        const noteClause = /(?:\bnot[ae]\b|allergi|intolleran|celiac|vegetarian|vegan|seggiolon|seggiolin|compleann|anniversar|festeggi|\btorta\b|terrazz|finestra|silenzios|carrozzin|passeggin|neonat|alta sedia|sedia alta|\banimali\b|\banimale\b|richieste?|esigenze?)/i;
+
+        const text = String(raw || '')
+            .split(/[,;\n]+/)
+            .filter(function (clause) { return !noteClause.test(clause); })
+            .join(', ')
+            .replace(/\b\d[\d\s./:-]{5,}\b/g, ' ')
+            .replace(/[^\wÀ-ÿ'’. ]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const intro = /(?:a nome di|nome(?:\s+e\s+cognome)?\s*[:\-]?\s+|prenotazione (?:a nome di|per)\s+|prenoto per\s+|prenota per\s+|mi chiamo\s+|sono\s+|scrive\s+|parla\s+|(?:sig\.?\s*ra|sig\.?|signora|signor|signore)\s+)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]*(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'’.-]*){0,3})/i;
+        const introMatch = intro.exec(text);
+        if (introMatch) {
+            const cleaned = importCleanNameCandidate(introMatch[1]);
+            if (cleaned) return cleaned;
+        }
+
+        const capital = /\b([A-ZÀ-Ý][a-zà-ÿ'’]{1,}(?:\s+[A-ZÀ-Ý][a-zà-ÿ'’]{1,}){0,2})\b/g;
+        let capitalMatch;
+        while ((capitalMatch = capital.exec(text))) {
+            const cleaned = importCleanNameCandidate(capitalMatch[1]);
+            if (cleaned) return cleaned;
+        }
+
+        const tokens = text.split(/\s+/).filter(function (word) {
+            const key = importWordKey(word);
+            return key.length >= 2 && !/\d/.test(word) && !IMPORT_NAME_STOPWORDS[key];
+        });
+
+        if (tokens.length) {
+            return tokens.slice(0, 3).map(function (word) {
+                const lower = word.replace(/^[.'’]+|[.'’]+$/g, '').toLowerCase();
+                return lower.charAt(0).toUpperCase() + lower.slice(1);
+            }).join(' ');
+        }
+
+        return '';
+    }
+
+    function parseImportNote(raw) {
+        const text = String(raw || '').replace(/\s+/g, ' ').trim();
+
+        const explicit = /(?:^|\s)(?:nota|note|richieste?|esigenze?)\s*[:\-]\s*([^.!?\n]{2,160})/i.exec(text);
+        if (explicit) {
+            const value = explicit[1].trim();
+            if (value) return value;
+        }
+
+        const keywords = /(allergi\w*|intolleran\w*|celiac\w*|vegetarian\w*|vegan\w*|seggiolon\w*|seggiolin\w*|compleann\w*|anniversar\w*|festeggi\w*|\btorta\b|terrazz\w*|all'aperto|all’aperto|\bfuori\b|\binterno\b|finestra|silenzios\w*|\bcane\b|\bcani\b|carrozzin\w*|passeggin\w*|neonat\w*|bambin\w*|alta sedia|sedia alta|\banimali\b|\banimale\b)/i;
+
+        const clauses = text.split(/[,;.!?\n]+/);
+        for (let i = 0; i < clauses.length; i += 1) {
+            if (keywords.test(clauses[i])) {
+                const cleaned = clauses[i].trim().replace(/^[-–—\s]+/, '');
+                if (cleaned.length >= 2) return cleaned.slice(0, 160);
+            }
+        }
+
+        return '';
+    }
+
+    function parseReservationMessage(rawText) {
+        const text = String(rawText || '').replace(/\s+/g, ' ').trim();
+        const normalized = importNormalize(text);
+
+        return {
+            name: parseImportName(text),
+            phone: parseImportPhone(text),
+            guests: parseImportGuests(normalized),
+            date: parseImportDate(normalized),
+            time: parseImportTime(normalized),
+            note: parseImportNote(text)
+        };
+    }
+
+    function showImportError(message) {
+        if (!els.importError) return;
+        els.importError.textContent = message;
+        els.importError.hidden = false;
+        nudge(els.importText);
+    }
+
+    function openImportDialog() {
+        if (!els.importDialog) return;
+
+        lastFocusBeforeImport = document.activeElement;
+        els.importDialog.hidden = false;
+        document.body.classList.add('print-dialog-open');
+        els.importError.hidden = true;
+        els.importError.textContent = '';
+        els.importText.value = '';
+
+        if (navigator.clipboard && navigator.clipboard.readText) {
+            navigator.clipboard.readText().then(function (text) {
+                if (!els.importDialog || els.importDialog.hidden) return;
+                if (els.importText.value) return;
+                if (text && text.trim()) {
+                    els.importText.value = text.trim();
+                    els.importText.select();
+                }
+            }).catch(function () {
+                /* Appunti non accessibili: si incolla a mano. */
+            });
+        }
+
+        els.importText.focus();
+    }
+
+    function closeImportDialog() {
+        if (!els.importDialog || els.importDialog.hidden) return;
+
+        els.importDialog.hidden = true;
+        document.body.classList.remove('print-dialog-open');
+
+        if (lastFocusBeforeImport && document.contains(lastFocusBeforeImport)) {
+            lastFocusBeforeImport.focus();
+        }
+        lastFocusBeforeImport = null;
+    }
+
+    function applyImportFromDialog() {
+        const raw = els.importText.value.trim();
+
+        if (!raw) {
+            showImportError('Incolla prima il testo del messaggio.');
+            return;
+        }
+
+        const parsed = parseReservationMessage(raw);
+        const found = [];
+
+        if (parsed.name) found.push(parsed.name);
+        if (parsed.guests) found.push(parsed.guests + (parsed.guests === 1 ? ' ospite' : ' ospiti'));
+        if (parsed.date) found.push(formatDate(parsed.date));
+        if (parsed.time) found.push(parsed.time);
+        if (parsed.phone) found.push('tel ' + parsed.phone);
+        if (parsed.note) found.push('nota');
+
+        if (!found.length) {
+            showImportError('Non ho riconosciuto i dati. Prova con un messaggio completo: nome, numero di persone, data e ora.');
+            return;
+        }
+
+        if (parsed.name) els.guestName.value = parsed.name;
+        if (parsed.phone) els.guestPhone.value = parsed.phone;
+        if (parsed.guests) els.guestCount.value = String(parsed.guests);
+        if (parsed.note) els.guestNote.value = parsed.note;
+
+        if (parsed.date || parsed.time) {
+            applySlot(parsed.date || els.date.value || todayIso(), parsed.time || els.time.value || '20:00');
+            syncSlotFields();
+        }
+
+        clearAllFieldErrors();
+        renderAll();
+        closeImportDialog();
+
+        if (isMobileLayout()) setTab('nuova', { scroll: false });
+
+        const missing = [];
+        if (!parsed.date) missing.push('data');
+        if (!parsed.time) missing.push('orario');
+        if (!parsed.name) missing.push('nome');
+        if (!parsed.guests) missing.push('ospiti');
+
+        if (missing.length) {
+            toast(
+                'Compilato: ' + found.join(' · ') + '. Mancano ' + missing.join(' e ') +
+                ': completali tu prima di creare la prenotazione.',
+                'info'
+            );
+        } else {
+            toast('Compilato: ' + found.join(' · ') + '. Controlla e conferma.', 'success');
+        }
+
+        window.setTimeout(function () {
+            const target = els.createBtn || els.guestName;
+            if (target) target.focus({ preventScroll: true });
+        }, 80);
+    }
+
+    /* ---------- Condivisione da Android (Web Share Target) ---------- */
+
+    function consumeShareTarget() {
+        let params;
+        try {
+            params = new URLSearchParams(window.location.search || '');
+        } catch (error) {
+            return;
+        }
+
+        const shared = [params.get('text'), params.get('title'), params.get('url')]
+            .filter(Boolean)
+            .join(' ')
+            .trim();
+
+        if (!shared) return;
+
+        try {
+            window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+        } catch (error) {
+            /* Se lo storico non è disponibile, nessun problema. */
+        }
+
+        window.setTimeout(function () {
+            if (!els.importDialog) return;
+            openImportDialog();
+            els.importText.value = shared;
+            els.importText.select();
+        }, 150);
+    }
+
+    function bindImport() {
+        if (els.importBtn) {
+            els.importBtn.addEventListener('click', openImportDialog);
+        }
+
+        if (!els.importDialog) return;
+
+        els.importDialog.addEventListener('click', function (event) {
+            if (event.target.closest('[data-import-close]')) {
+                event.preventDefault();
+                closeImportDialog();
+            }
+        });
+
+        if (els.importApplyBtn) {
+            els.importApplyBtn.addEventListener('click', applyImportFromDialog);
+        }
+
+        els.importText.addEventListener('input', function () {
+            els.importError.hidden = true;
+        });
+
+        els.importText.addEventListener('keydown', function (event) {
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                event.preventDefault();
+                applyImportFromDialog();
+            }
+        });
+
+        els.importDialog.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeImportDialog();
+                return;
+            }
+
+            if (event.key !== 'Tab') return;
+
+            const focusables = Array.prototype.filter.call(
+                els.importDialog.querySelectorAll('textarea, button'),
+                function (node) { return node.offsetParent !== null; }
+            );
+            if (focusables.length === 0) return;
+
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        });
+    }
+
     /* ---------- Init ---------- */
 
     function init() {
@@ -384,12 +892,14 @@
         bindEvents();
         bindTabs();
         bindPrint();
+        bindImport();
         bindSettings();
         syncSlotFields();
         renderAll();
         setTab(activeTab, { scroll: false });
         syncInstallButton();
         registerServiceWorker();
+        consumeShareTarget();
     }
 
     function cacheElements() {
@@ -431,6 +941,11 @@
         els.printBtn = document.getElementById('printBtn');
         els.printDialog = document.getElementById('printDialog');
         els.printSlotLabel = document.getElementById('printSlotLabel');
+        els.importBtn = document.getElementById('importBtn');
+        els.importDialog = document.getElementById('importDialog');
+        els.importText = document.getElementById('importText');
+        els.importError = document.getElementById('importError');
+        els.importApplyBtn = document.getElementById('importApplyBtn');
         els.printHeader = document.getElementById('printHeader');
         els.printDocTitle = document.getElementById('printDocTitle');
         els.printSlotLine = document.getElementById('printSlotLine');
@@ -4753,6 +5268,8 @@
         document.addEventListener('keydown', function (event) {
             if (event.key !== 'Escape') return;
             if (els.settingsPanel && !els.settingsPanel.hidden) return;
+            if (els.importDialog && !els.importDialog.hidden) return;
+            if (els.printDialog && !els.printDialog.hidden) return;
 
             if (assigningReservationId) {
                 if (assignSelection.length) {
@@ -4797,7 +5314,8 @@
         toast: toast,
         state: state,
         ensureTableNumbers: ensureTableNumbers,
-        saveState: saveState
+        saveState: saveState,
+        parseReservationMessage: parseReservationMessage
     };
 
     window.applyStateFromCloud = function (payload) {

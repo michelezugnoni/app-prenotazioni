@@ -12,6 +12,15 @@
     "background_color": "#f4efe6",
     "theme_color": "#241f1a",
     "categories": ["business", "productivity"],
+    "share_target": {
+        "action": "./index.html",
+        "method": "GET",
+        "params": {
+            "title": "title",
+            "text": "text",
+            "url": "url"
+        }
+    },
     "icons": [
         {
             "src": "icon-192.png",

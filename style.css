@@ -2530,6 +2530,81 @@ body.settings-open {
     overscroll-behavior: contain;
 }
 
+.settings-notify {
+    padding: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+}
+
+.settings-notify-title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.settings-notify-hint {
+    margin: 6px 0 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.notify-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.notify-option {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 9px 10px;
+    font: inherit;
+    text-align: left;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.notify-option:hover {
+    background: #efe7dc;
+}
+
+.notify-option.is-active {
+    background: #fff7ef;
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.notify-option:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+.notify-option-label {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.notify-option-hint {
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--muted);
+}
+
+@media (max-width: 520px) {
+    .notify-options {
+        grid-template-columns: 1fr;
+    }
+}
+
 .settings-alert {
     padding: 10px 12px;
     font-size: 12px;

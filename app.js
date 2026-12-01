@@ -1104,6 +1104,7 @@
 
     function init() {
         cacheElements();
+        loadNotifyLevel();
         buildTimeOptions(els.time);
         buildTimeOptions(els.formTime);
 
@@ -4293,7 +4294,39 @@
         }, { once: true });
     }
 
+    /* ---------- Notifiche ---------- */
+
+    const NOTIFY_KEY = 'lg_notify_level';
+    const NOTIFY_LEVELS = ['all', 'important', 'none'];
+    let notifyLevel = 'important';
+
+    function loadNotifyLevel() {
+        try {
+            const saved = window.localStorage.getItem(NOTIFY_KEY);
+            if (NOTIFY_LEVELS.indexOf(saved) !== -1) notifyLevel = saved;
+        } catch (error) {
+            /* Storage non disponibile: resta il valore predefinito. */
+        }
+    }
+
+    function setNotifyLevel(level) {
+        if (NOTIFY_LEVELS.indexOf(level) === -1) return;
+        notifyLevel = level;
+        try {
+            window.localStorage.setItem(NOTIFY_KEY, level);
+        } catch (error) {
+            /* Ignora: vale solo per la sessione. */
+        }
+    }
+
+    function toastAllowed(kind) {
+        if (notifyLevel === 'none') return false;
+        if (notifyLevel === 'important' && (kind || 'info') === 'info') return false;
+        return true;
+    }
+
     function toast(message, kind) {
+        if (!toastAllowed(kind)) return;
         const node = document.createElement('div');
         node.className = 'toast toast-' + (kind || 'info');
         node.setAttribute('role', 'status');
@@ -5061,6 +5094,37 @@
 
         const fragment = document.createDocumentFragment();
 
+        const notifyCard = el('section', 'settings-notify');
+        notifyCard.appendChild(el('h3', 'settings-notify-title', 'Notifiche'));
+        notifyCard.appendChild(el(
+            'p',
+            'settings-notify-hint',
+            'Scegli cosa mostrare nei messaggi in basso. Gli avvisi importanti (errori, tavoli occupati, dati mancanti) restano sempre disponibili scegliendo “Solo importanti”.'
+        ));
+
+        const notifyGroup = el('div', 'notify-options');
+        notifyGroup.setAttribute('role', 'radiogroup');
+        notifyGroup.setAttribute('aria-label', 'Livello delle notifiche');
+
+        [
+            { value: 'all', label: 'Tutte', hint: 'Anche gli aggiornamenti cloud' },
+            { value: 'important', label: 'Solo importanti', hint: 'Conferme, avvisi ed errori' },
+            { value: 'none', label: 'Nessuna', hint: 'Nessun messaggio in basso' }
+        ].forEach(function (option) {
+            const active = notifyLevel === option.value;
+            const button = el('button', 'notify-option' + (active ? ' is-active' : ''));
+            button.type = 'button';
+            button.dataset.notifyLevel = option.value;
+            button.setAttribute('role', 'radio');
+            button.setAttribute('aria-checked', active ? 'true' : 'false');
+            button.appendChild(el('span', 'notify-option-label', option.label));
+            button.appendChild(el('span', 'notify-option-hint', option.hint));
+            notifyGroup.appendChild(button);
+        });
+
+        notifyCard.appendChild(notifyGroup);
+        fragment.appendChild(notifyCard);
+
         const roomsActions = el('div', 'settings-rooms-actions');
         roomsActions.appendChild(el(
             'p',
@@ -5177,6 +5241,13 @@
     }
 
     function onSettingsBodyClick(event) {
+        const notifyOption = event.target.closest('[data-notify-level]');
+        if (notifyOption) {
+            setNotifyLevel(notifyOption.dataset.notifyLevel);
+            renderSettings();
+            return;
+        }
+
         if (event.target.closest('[data-settings-add-room]')) {
             addRoom();
             return;
@@ -5553,7 +5624,9 @@
         ensureTableNumbers: ensureTableNumbers,
         saveState: saveState,
         parseReservationMessage: parseReservationMessage,
-        findKnownPhone: findKnownPhone
+        findKnownPhone: findKnownPhone,
+        getNotifyLevel: function () { return notifyLevel; },
+        setNotifyLevel: setNotifyLevel
     };
 
     window.applyStateFromCloud = function (payload) {

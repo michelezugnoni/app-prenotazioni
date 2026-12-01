@@ -204,9 +204,6 @@
                 if (sig !== lastPushData) {
                     applyCloudState(payload);
                     setStatusBadge('synced');
-                    if (typeof window.__lg !== 'undefined' && typeof window.__lg.toast === 'function') {
-                        window.__lg.toast('Dati aggiornati dal cloud.', 'info');
-                    }
                 }
             }
         }, PULL_INTERVAL);

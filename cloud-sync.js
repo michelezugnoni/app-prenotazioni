@@ -8,7 +8,7 @@
     'use strict';
 
     // ---------- Configurazione ----------
-    const PB_URL = 'https://ske2d9jdern256g.pwz5.pocketbasecloud.com';
+    const PB_URL = 'https://ima0s1h1zk38mo8.pwz5.pocketbasecloud.com';
     const COLLECTION_CONFIG = 'config';
     const COLLECTION_USERS = 'users';
     const USER_EMAIL = 'michelezugnoni1989@gmail.com';
@@ -68,7 +68,7 @@
     // ---------- Trova l'ultimo record di configurazione ----------
     async function findConfigRecordId() {
         try {
-            const data = await pbRequest('/api/collections/' + COLLECTION_CONFIG + '/records?perPage=1&sort=-updated');
+            const data = await pbRequest('/api/collections/' + COLLECTION_CONFIG + '/records?perPage=1&sort=id');
             if (data.items && data.items.length > 0) {
                 return data.items[0].id;
             }
@@ -138,7 +138,7 @@
         if (!syncReady) return null;
 
         try {
-            const data = await pbRequest('/api/collections/' + COLLECTION_CONFIG + '/records?perPage=1&sort=-updated');
+            const data = await pbRequest('/api/collections/' + COLLECTION_CONFIG + '/records?perPage=1&sort=id');
             if (!data.items || data.items.length === 0) {
                 log('Pull: nessun record presente ancora');
                 return null;
